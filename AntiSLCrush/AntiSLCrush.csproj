@@ -10,13 +10,15 @@
 
   <ItemGroup>
     <PackageReference Include="Lib.Harmony" Version="2.4.3" />
-    <PackageReference Include="Northwood.LabAPI" Version="1.1.7" />
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <PackageReference Include="Northwood.LabAPI" Version="2.0.0-beta.2" />
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="Assembly-CSharp-Publicized">
-      <HintPath>$(SL_REFERENCES)\Assembly-CSharp-Publicized.dll</HintPath>
+    <Reference Include="Northwood.SCPSL-Publicized">
+      <HintPath>$(SL_REFERENCES)\Northwood.SCPSL-Publicized.dll</HintPath>
+    </Reference>
+    <Reference Include="YamlDotNet">
+      <HintPath>$(SL_REFERENCES)\YamlDotNet.dll</HintPath>
     </Reference>
     <Reference Include="Mirror-Publicized">
       <HintPath>$(SL_REFERENCES)\Mirror-Publicized.dll</HintPath>

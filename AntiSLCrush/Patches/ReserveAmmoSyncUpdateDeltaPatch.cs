@@ -4,6 +4,7 @@
 
 using HarmonyLib;
 using InventorySystem;
+using InventorySystem.Items;
 using InventorySystem.Items.Autosync;
 using InventorySystem.Items.Firearms.Ammo;
 using NorthwoodLib.Pools;
@@ -26,12 +27,12 @@ namespace AntiSLCrush.Patches
                 if (!TryUnpack(instance, out ReferenceHub owner, out ItemType ammoType))
                     continue;
 
-                if (owner == null)
+                if (owner == null || owner.gameObject == null)
                 {
                     forRemove ??= ListPool<AutosyncItem>.Shared.Rent();
                     forRemove.Add(instance);
 
-                    Main.Log($"[ReserveAmmoSyncUpdateDeltaPatch] {instance.Owner?.nicknameSync?.MyNick ?? "NULL"} ({instance.Owner?.authManager?.UserId ?? "NULL"}) ReferenceHub is null and will be remover from AutosyncItem.Instances!");
+                    Main.Log("[ReserveAmmoSyncUpdateDeltaPatch] Removing an item with a missing owner from AutosyncItem.Instances.");
                     continue;
                 }
 
