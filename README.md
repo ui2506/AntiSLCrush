@@ -2,7 +2,7 @@
 
 ![SCP:SL Plugin](https://img.shields.io/badge/SCP--SL%20Plugin-blue?style=for-the-badge)
 ![Language](https://img.shields.io/badge/Language-C%23-blueviolet?style=for-the-badge)
-![Downloads](https://img.shields.io/github/downloads/angelseraphim/AntiSLCrush/total?label=Downloads&color=333333&style=for-the-badge)
+![Downloads](https://img.shields.io/github/downloads/ui2506/AntiSLCrush/total?label=Downloads&color=333333&style=for-the-badge)
 
 ---
 AntiSLCrush is a plugin for SCP: Secret Laboratory using LabApi, designed to prevent server crashes caused by game bugs, developer errors.
