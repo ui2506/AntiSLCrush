@@ -5,7 +5,7 @@ using UserSettings.ServerSpecific;
 namespace AntiSLCrush.Patches
 {
     [HarmonyPatch(typeof(NetworkServer), nameof(NetworkServer.UnpackAndInvoke))]
-    internal static class SSSClientResponsePatch
+    internal static class NetworkServerUnpackPatch
     {
         private static bool Prefix(NetworkConnectionToClient connection, NetworkReader reader, ref bool __result)
         {
