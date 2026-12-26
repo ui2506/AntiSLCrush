@@ -7,7 +7,7 @@ namespace AntiSLCrush.Patches
     [HarmonyPatch(typeof(NetworkServer), nameof(NetworkServer.UnpackAndInvoke))]
     internal static class SSSClientResponsePatch
     {
-        private static bool Prefix(NetworkReader reader, ref bool __result)
+        private static bool Prefix(NetworkConnectionToClient connection, NetworkReader reader, ref bool __result)
         {
             if (reader.Remaining < sizeof(ushort))
                 return true;
@@ -24,20 +24,24 @@ namespace AntiSLCrush.Patches
             // Reject before ReadBytes allocates. OnTransportData disconnects on false.
             const int headerSize = sizeof(ushort) + sizeof(byte) + sizeof(int) * 2;
 
+            if (reader.Remaining >= headerSize)
+            {
+                reader.Position = start + headerSize - sizeof(int);
+
+                int length = reader.ReadInt();
+
+                bool valid = length >= 0 && length <= reader.Remaining;
+
+                reader.Position = start;
+
+                if (valid)
+                    return true;
+            }
+
+            Main.Log($"[SSSClientResponsePatch] Rejected malformed packet from IP={connection.address}, connectionId={connection.connectionId}.", true);
+
             __result = false;
-
-            if (reader.Remaining < headerSize)
-                return false;
-
-            reader.Position = start + headerSize - sizeof(int);
-
-            int length = reader.ReadInt();
-
-            bool valid = length >= 0 && length <= reader.Remaining;
-
-            reader.Position = start;
-
-            return valid;
+            return false;
         }
     }
 }
