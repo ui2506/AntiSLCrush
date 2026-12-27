@@ -23,6 +23,10 @@
     <Reference Include="Mirror-Publicized">
       <HintPath>$(SL_REFERENCES)\Mirror-Publicized.dll</HintPath>
     </Reference>
+    <Reference Include="LiteNetLib4Mirror">
+      <HintPath>$(SL_REFERENCES)\LiteNetLib4Mirror.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="NorthwoodLib">
       <HintPath>$(SL_REFERENCES)\NorthwoodLib.dll</HintPath>
     </Reference>

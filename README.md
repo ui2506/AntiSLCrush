@@ -29,7 +29,7 @@ $env:SL_REFERENCES = "C:\path\to\game-assemblies"
 dotnet build AntiSLCrush.sln -c Release
 ```
 
-The assembly directory must contain `Northwood.SCPSL-Publicized.dll`, `Mirror-Publicized.dll`, `UnityEngine.CoreModule-Publicized.dll`, `NorthwoodLib.dll`, `Pooling.dll`, `LabApi.dll`, and `YamlDotNet.dll`.
+The assembly directory must contain `Northwood.SCPSL-Publicized.dll`, `Mirror-Publicized.dll`, `LiteNetLib4Mirror.dll`, `UnityEngine.CoreModule-Publicized.dll`, `NorthwoodLib.dll`, `Pooling.dll`, `LabApi.dll`, and `YamlDotNet.dll`.
 
 For Visual Studio, add `SL_REFERENCES` to your Windows user environment variables and restart Visual Studio so it picks up the value.
 
