@@ -24,7 +24,7 @@
       <HintPath>$(SL_REFERENCES)\Mirror-Publicized.dll</HintPath>
     </Reference>
     <Reference Include="LiteNetLib4Mirror-Publicized">
-      <HintPath>$(SL_REFERENCES)\LiteNetLib4Mirror.dll</HintPath>
+      <HintPath>$(SL_REFERENCES)\LiteNetLib4Mirror-Publicized.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="NorthwoodLib">
