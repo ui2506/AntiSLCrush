@@ -55,7 +55,11 @@ namespace AntiSLCrush.Patches
                     return true;
             }
 
-            Main.Log($"[SSSClientResponsePatch] Rejected malformed packet from IP={connection.address}, connectionId={connection.connectionId}.", true);
+            string ip = connection.address;
+
+            OnMessageReceivedPatch.Ban(ip);
+
+            Main.Log($"[SSSClientResponsePatch] Rejected malformed packet from IP={ip}, connectionId={connection.connectionId}.", true);
 
             __result = false;
             return false;
@@ -87,6 +91,7 @@ namespace AntiSLCrush.Patches
             }
 
             int now = Environment.TickCount;
+
             if (counter.Duplicates == 0 || unchecked((uint)(now - counter.WindowStart)) >= ReadyWindowMs)
             {
                 counter.WindowStart = now;
@@ -97,7 +102,11 @@ namespace AntiSLCrush.Patches
             result = ++counter.Duplicates <= MaxReadyDuplicates;
 
             if (!result)
-                Main.Log($"[ReadyMessage] Spam from IP={connection.address}, connectionId={connection.connectionId}.", true);
+            {
+                string ip = connection.address;
+                OnMessageReceivedPatch.Ban(ip);
+                Main.Log($"[ReadyMessage] Spam from IP={ip}, connectionId={connection.connectionId}.", true);
+            }
 
             return false;
         }

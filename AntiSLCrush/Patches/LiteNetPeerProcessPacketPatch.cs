@@ -40,19 +40,23 @@ namespace AntiSLCrush.Patches
 
             matcher.Advance(3);
             matcher.Operand = AccessTools.Method(typeof(LiteNetPeerProcessPacketPatch), nameof(ReadLength));
-            matcher.Insert(new CodeInstruction(OpCodes.Ldarg_1), new CodeInstruction(OpCodes.Ldfld, size));
+            matcher.Insert(new CodeInstruction(OpCodes.Ldarg_1), new CodeInstruction(OpCodes.Ldfld, size), new CodeInstruction(OpCodes.Ldarg_0));
             return matcher.InstructionEnumeration();
         }
 
-        private static ushort ReadLength(byte[] data, int offset, int size)
+        private static ushort ReadLength(byte[] data, int offset, int size, LiteNetPeer peer)
         {
             // The pooled buffer can be larger than the received datagram.
             // Zero stops processing and lets LiteNetLib recycle the packet normally.
-            if ((uint)size > (uint)data.Length || offset < 0 || size - offset < sizeof(ushort))
-                return 0;
+            if ((uint)size <= (uint)data.Length && offset >= 0 && size - offset >= sizeof(ushort))
+            {
+                ushort length = BitConverter.ToUInt16(data, offset);
+                if (length <= size - offset - sizeof(ushort))
+                    return length;
+            }
 
-            ushort length = BitConverter.ToUInt16(data, offset);
-            return length <= size - offset - sizeof(ushort) ? length : (ushort)0;
+            OnMessageReceivedPatch.Ban(peer.Address);
+            return 0;
         }
     }
 }

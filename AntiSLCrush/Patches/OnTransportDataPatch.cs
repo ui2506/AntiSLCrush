@@ -23,12 +23,20 @@ namespace AntiSLCrush.Patches
                 Main.Log($"[OnTransportDataPath] Unknown connectionId:{connectionId}, disconnecting.");
 
                 _kickedList.Add(connectionId);
+
+                OnMessageReceivedPatch.Ban(Transport.active?.ServerGetClientAddress(connectionId));
+
                 Transport.active?.ServerDisconnect(connectionId);
             }
 
             return false;
         }
 
-        internal static void Clear() => _kickedList.Clear();
+        internal static void Clear()
+        {
+            _kickedList.Clear();
+
+            OnMessageReceivedPatch.Clear();
+        }
     }
 }
