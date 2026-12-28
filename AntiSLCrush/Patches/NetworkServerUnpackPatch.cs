@@ -1,3 +1,7 @@
+// Copyright (c) 2026 ui_2506.
+// Licensed under the ui_2506 Non-Commercial License.
+// See LICENSE.md in the repository root for full license terms.
+
 using HarmonyLib;
 using Mirror;
 using System;
@@ -35,12 +39,26 @@ namespace AntiSLCrush.Patches
             if (id == NetworkMessageId<ReadyMessage>.Id && connection.connectionId != 0)
                 return HandleReady(connection, ref __result);
 
-            if (id != NetworkMessageId<SSSClientResponse>.Id)
+            // Header size including the array length (last int).
+            int headerSize;
+            string messageName;
+
+            if (id == NetworkMessageId<SSSClientResponse>.Id)
+            {
+                headerSize = sizeof(ushort) + sizeof(byte) + sizeof(int) * 2;
+                messageName = nameof(SSSClientResponse);
+            }
+            else if (id == NetworkMessageId<EncryptedChannelManager.EncryptedMessageOutside>.Id)
+            {
+                headerSize = sizeof(ushort) + sizeof(byte) + sizeof(int);
+                messageName = nameof(EncryptedChannelManager.EncryptedMessageOutside);
+            }
+            else
+            {
                 return true;
+            }
 
-            // Reject before ReadBytes allocates. OnTransportData disconnects on false.
-            const int headerSize = sizeof(ushort) + sizeof(byte) + sizeof(int) * 2;
-
+            // Reject before the array is allocated. OnTransportData disconnects on false.
             if (reader.Remaining >= headerSize)
             {
                 reader.Position = start + headerSize - sizeof(int);
@@ -59,7 +77,7 @@ namespace AntiSLCrush.Patches
 
             OnMessageReceivedPatch.Ban(ip);
 
-            Main.Log($"[SSSClientResponsePatch] Rejected malformed packet from IP={ip}, connectionId={connection.connectionId}.", true);
+            Main.Log($"[{messageName}] Rejected malformed packet from IP={ip}, connectionId={connection.connectionId}.", true);
 
             __result = false;
             return false;

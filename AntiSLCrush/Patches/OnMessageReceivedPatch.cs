@@ -4,43 +4,43 @@
 
 using HarmonyLib;
 using LiteNetLib;
-using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 
 namespace AntiSLCrush.Patches
 {
-    [HarmonyPatch(typeof(LiteNetManager), "OnMessageReceived")]
+    [HarmonyPatch(typeof(LiteNetManager), nameof(LiteNetManager.OnMessageReceived))]
     internal static class OnMessageReceivedPatch
     {
-        private static readonly Dictionary<IPAddress, float> BannedIps = [];
+        private static readonly ConcurrentDictionary<string, double> BannedIps = [];
         private static readonly Stopwatch Clock = Stopwatch.StartNew();
 
-        internal static void Ban(string ip)
-        {
-            if (IPAddress.TryParse(ip, out IPAddress address))
-                Ban(address);
-        }
+        internal static void Ban(string ip) => BannedIps[ip] = Clock.Elapsed.TotalSeconds + 10f;
 
-        internal static void Ban(IPAddress address)
-        {
-            lock (BannedIps)
-                BannedIps[address] = (float)Clock.Elapsed.TotalSeconds + 1f;
-        }
+        internal static void Ban(IPAddress address) => Ban(address.ToString());
 
-        private static void Prefix(NetPacket packet, IPEndPoint remoteEndPoint)
+        private static bool Prefix(LiteNetManager __instance, NetPacket packet, IPEndPoint remoteEndPoint)
         {
-            lock (BannedIps)
+            if (packet == null || remoteEndPoint?.Address == null)
+                return false;
+
+            string ip = remoteEndPoint.Address.ToString();
+
+            if (BannedIps.TryGetValue(ip, out double until))
             {
-                if (BannedIps.TryGetValue(remoteEndPoint.Address, out float until) && until > Clock.Elapsed.TotalSeconds)
-                    packet.Size = 0;
+                if (until > Clock.Elapsed.TotalSeconds)
+                {
+                    __instance.PoolRecycle(packet);
+                    return false;
+                }
+
+                BannedIps.TryRemove(ip, out _);
             }
+
+            return true;
         }
 
-        internal static void Clear()
-        {
-            lock (BannedIps)
-                BannedIps.Clear();
-        }
+        internal static void Clear() => BannedIps.Clear();
     }
 }

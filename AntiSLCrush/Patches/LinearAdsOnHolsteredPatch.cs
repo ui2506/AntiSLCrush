@@ -1,4 +1,8 @@
-﻿using HarmonyLib;
+﻿// Copyright (c) 2026 ui_2506.
+// Licensed under the ui_2506 Non-Commercial License.
+// See LICENSE.md in the repository root for full license terms.
+
+using HarmonyLib;
 using InventorySystem.Items.Firearms.Modules;
 using NorthwoodLib.Pools;
 using System.Collections.Generic;
