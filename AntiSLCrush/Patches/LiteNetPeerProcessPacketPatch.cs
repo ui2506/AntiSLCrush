@@ -11,15 +11,15 @@ using System.Reflection.Emit;
 
 namespace AntiSLCrush.Patches
 {
-    [HarmonyPatch(typeof(LiteNetPeer), "ProcessPacket")]
+    [HarmonyPatch(typeof(LiteNetPeer), nameof(LiteNetPeer.ProcessPacket))]
     internal static class LiteNetPeerProcessPacketPatch
     {
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
         {
             ParameterInfo[] args = original.GetParameters();
             Type packet = args.Length == 1 ? args[0].ParameterType : null;
-            FieldInfo data = packet?.GetField("RawData");
-            FieldInfo size = packet?.GetField("Size");
+            FieldInfo data = packet?.GetField(nameof(NetPacket.RawData));
+            FieldInfo size = packet?.GetField(nameof(NetPacket.Size));
             MethodInfo read = AccessTools.Method(typeof(BitConverter), nameof(BitConverter.ToUInt16), [typeof(byte[]), typeof(int)]);
 
             // Only replace the length read in the merged-packet loop with its zero-length exit.
@@ -46,6 +46,8 @@ namespace AntiSLCrush.Patches
 
         private static ushort ReadLength(byte[] data, int offset, int size, LiteNetPeer peer)
         {
+            // The pooled buffer can be larger than the received datagram.
+            // Zero stops processing and lets LiteNetLib recycle the packet normally.
             if ((uint)size <= (uint)data.Length && offset >= 0 && size - offset >= sizeof(ushort))
             {
                 ushort length = BitConverter.ToUInt16(data, offset);
