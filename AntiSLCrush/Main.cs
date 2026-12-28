@@ -21,7 +21,7 @@ namespace AntiSLCrush
         public override string Name { get; } = PluginName;
         public override string Author { get; } = "ui_2506";
         public override string Description { get; } = PluginName;
-        public override Version Version { get; } = new Version(3, 7, 0);
+        public override Version Version { get; } = new Version(3, 8, 0);
         public override Version RequiredApiVersion { get; } = LabApi.Features.LabApiProperties.CurrentVersion;
         public override LoadPriority Priority { get; } = LoadPriority.Lowest;
 
@@ -31,6 +31,7 @@ namespace AntiSLCrush
         public override void Enable()
         {
             _harmony.PatchAll();
+            NetworkReaderArrayPatch.Apply(_harmony);
 
             LabApi.Events.Handlers.ServerEvents.RoundRestarted += OnTransportDataPatch.Clear;
         }

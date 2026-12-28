@@ -14,22 +14,20 @@ using System.Linq;
 
 namespace AntiSLCrush.Patches
 {
-    internal class SecureNetThreading
+    internal static class SecureNetThreading
     {
-        [HarmonyPatch(typeof(NetworkWriterPool), nameof(NetworkWriterPool.Get))]
-        internal class NetworkWriterPoolGet
+        [HarmonyPatch(typeof(NetworkWriterPool))]
+        private static class WriterPoolPatch
         {
-            private static void Prefix() => IsThreadSafe("NetworkWriterPool.Get");
-        }
+            [HarmonyPrefix, HarmonyPatch(nameof(NetworkWriterPool.Get))]
+            private static void Get() => IsThreadSafe("NetworkWriterPool.Get");
 
-        [HarmonyPatch(typeof(NetworkWriterPool), nameof(NetworkWriterPool.Return))]
-        internal class NetworkWriterPoolReturn
-        {
-            private static void Prefix() => IsThreadSafe("NetworkWriterPool.Return");
+            [HarmonyPrefix, HarmonyPatch(nameof(NetworkWriterPool.Return))]
+            private static void Return() => IsThreadSafe("NetworkWriterPool.Return");
         }
 
         [HarmonyPatch(typeof(NetworkConnection), nameof(NetworkConnection.Send), new[] { typeof(ArraySegment<byte>), typeof(int) })]
-        internal class NetworkConnectionSend
+        private static class NetworkConnectionSend
         {
             private static bool Prefix() => IsThreadSafe("NetworkConnection.Send");
         }
