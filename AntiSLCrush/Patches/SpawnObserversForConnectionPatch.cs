@@ -14,66 +14,35 @@ namespace AntiSLCrush.Patches
     {
         private static bool Prefix(NetworkConnectionToClient conn)
         {
-            if (conn == null || !conn.isReady)
-            {
-                Main.Log("[SpawnObserversForConnection] conn or conn.identity is null");
+            if (conn == null)
+                return false;
+
+            if (!conn.isReady)
                 return true;
-            }
 
             List<uint> forRemove = null;
 
-            conn.Send(default(ObjectSpawnStartedMessage));
-
+            // Mirror already skips inactive objects and applies the visibility rules.
             foreach (var item in NetworkServer.spawned)
             {
-                NetworkIdentity identity = item.Value;
-
-                if (identity == null || identity.gameObject == null || !identity.gameObject.activeSelf)
-                {
-                    forRemove ??= ListPool<uint>.Shared.Rent();
-                    forRemove.Add(item.Key);
-
+                if (item.Value != null && item.Value.gameObject != null)
                     continue;
-                }
 
-                if (identity.visible == Visibility.ForceShown)
-                {
-                    identity.AddObserver(conn);
-                }
-                else
-                {
-                    if (identity.visible == Visibility.ForceHidden || identity.visible != Visibility.Default)
-                        continue;
-
-                    if (NetworkServer.aoi != null)
-                    {
-                        if (NetworkServer.aoi.OnCheckObserver(identity, conn))
-                        {
-                            identity.AddObserver(conn);
-                        }
-                    }
-                    else
-                    {
-                        identity.AddObserver(conn);
-                    }
-                }
+                forRemove ??= ListPool<uint>.Shared.Rent();
+                forRemove.Add(item.Key);
             }
-
-            conn.Send(default(ObjectSpawnFinishedMessage));
 
             if (forRemove != null)
             {
-                Main.Log("[SpawnObserversForConnection] Null NetworkIdentitys founded! Trying remove..");
-
                 foreach (uint item in forRemove)
                     NetworkServer.spawned.Remove(item);
 
+                int count = forRemove.Count;
                 ListPool<uint>.Shared.Return(forRemove);
-
-                Main.Log("[SpawnObserversForConnection] Null NetworkIdentitys removed.");
+                Main.Log($"[SpawnObserversForConnection] Removed {count} invalid network identities.");
             }
 
-            return false;
+            return true;
         }
     }
 }

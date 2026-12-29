@@ -7,6 +7,7 @@ using Mirror;
 using System;
 using System.Runtime.CompilerServices;
 using UserSettings.ServerSpecific;
+using EncryptedMessageOutside = EncryptedChannelManager.EncryptedMessageOutside;
 
 namespace AntiSLCrush.Patches
 {
@@ -16,84 +17,112 @@ namespace AntiSLCrush.Patches
         private const int MaxReadyDuplicates = 2;
         private const int ReadyWindowMs = 1000;
 
-        // Only connections that sent a duplicate need a counter. IDs can be reused.
-        private static readonly ConditionalWeakTable<NetworkConnectionToClient, ReadyCounter> ReadyCounters = new();
+        [ThreadStatic]
+        internal static bool IsReadingClientMessage;
 
-        private sealed class ReadyCounter
+        // Connection IDs can be reused before the next round.
+        private static readonly ConditionalWeakTable<NetworkConnectionToClient, ConnectionState> States = new();
+
+        private sealed class ConnectionState
         {
+            public MessageLimiter Limiter;
             public int WindowStart;
             public int Duplicates;
+            public bool Disconnected;
         }
 
-        private static bool Prefix(NetworkConnectionToClient connection, NetworkReader reader, ref bool __result)
+        [HarmonyPatch(typeof(NetworkConnectionToClient), nameof(NetworkConnectionToClient.Disconnect))]
+        private static class DisconnectPatch
         {
-            if (reader.Remaining < sizeof(ushort))
+            private static void Postfix(NetworkConnectionToClient __instance)
+            {
+                if (__instance.connectionId != 0)
+                    States.GetOrCreateValue(__instance).Disconnected = true;
+            }
+        }
+
+        internal static bool IsDisconnected(NetworkConnectionToClient connection) =>
+            States.TryGetValue(connection, out ConnectionState state) && state.Disconnected;
+
+        // Restore the outer handler even when a nested read throws.
+        private static void Finalizer(bool __state) => IsReadingClientMessage = __state;
+
+        private static bool Prefix(NetworkConnectionToClient connection, NetworkReader reader, ref bool __result, out bool __state)
+        {
+            __state = IsReadingClientMessage;
+
+            bool remote = connection.connectionId != 0;
+
+            IsReadingClientMessage = remote;
+
+            ConnectionState state = null;
+
+            if (remote && States.TryGetValue(connection, out state) && state.Disconnected)
+            {
+                // Drain queued messages without invoking their handlers or disconnecting twice.
+                __result = true;
+                return false;
+            }
+
+            int size = reader.Remaining;
+
+            if (size < NetworkMessages.IdSize)
                 return true;
 
-            int start = reader.Position;
+            ushort id = BitConverter.ToUInt16(reader.buffer.Array, reader.buffer.Offset + reader.Position);
 
-            ushort id = reader.ReadUShort();
+            if (remote)
+            {
+                state ??= States.GetOrCreateValue(connection);
 
-            reader.Position = start;
+                int now = Environment.TickCount;
 
-            if (id == NetworkMessageId<ReadyMessage>.Id && connection.connectionId != 0)
-                return HandleReady(connection, ref __result);
+                string reason = state.Limiter.Check(id, size, now);
 
-            // Header size including the array length (last int).
-            int headerSize;
-            string messageName;
+                if (reason != null)
+                {
+                    Main.Log($"[MessageLimiter] {reason}, connectionId={connection.connectionId}.", true);
 
+                    __result = false;
+                    return false;
+                }
+
+                if (id == NetworkMessageId<ReadyMessage>.Id)
+                    return HandleReady(connection, state, now, ref __result);
+            }
+
+            // Stop the batch before Mirror catches the error inside the handler.
             if (id == NetworkMessageId<SSSClientResponse>.Id)
-            {
-                headerSize = sizeof(ushort) + sizeof(byte) + sizeof(int) * 2;
-                messageName = nameof(SSSClientResponse);
-            }
-            else if (id == NetworkMessageId<EncryptedChannelManager.EncryptedMessageOutside>.Id)
-            {
-                headerSize = sizeof(ushort) + sizeof(byte) + sizeof(int);
-                messageName = nameof(EncryptedChannelManager.EncryptedMessageOutside);
-            }
-            else
-            {
+                return CheckPayload<SSSClientResponse>(connection, reader, sizeof(byte) + sizeof(int), ref __result);
+
+            if (id == NetworkMessageId<EncryptedMessageOutside>.Id && NetworkReaderArrayPatch.HasIntLength)
+                return CheckPayload<EncryptedMessageOutside>(connection, reader, sizeof(byte), ref __result);
+
+            return true;
+        }
+
+        private static bool CheckPayload<T>(NetworkConnectionToClient connection, NetworkReader reader, int prefixSize, ref bool result)
+        {
+            if (NetworkReaderArrayPatch.HasValidLength(reader, NetworkMessages.IdSize + prefixSize, sizeof(byte), false))
                 return true;
-            }
 
-            // Reject before the array is allocated. OnTransportData disconnects on false.
-            if (reader.Remaining >= headerSize)
-            {
-                reader.Position = start + headerSize - sizeof(int);
+            Reject(connection, typeof(T).Name);
 
-                int length = reader.ReadInt();
+            result = false;
+            return false;
+        }
 
-                bool valid = length >= 0 && length <= reader.Remaining;
-
-                reader.Position = start;
-
-                if (valid)
-                    return true;
-            }
-
+        internal static void Reject(NetworkConnectionToClient connection, string messageName)
+        {
             string ip = connection.address;
 
             OnMessageReceivedPatch.Ban(ip);
 
             Main.Log($"[{messageName}] Rejected malformed packet from IP={ip}, connectionId={connection.connectionId}.", true);
-
-            __result = false;
-            return false;
         }
 
-        private static bool HandleReady(NetworkConnectionToClient connection, ref bool result)
+        private static bool HandleReady(NetworkConnectionToClient connection, ConnectionState counter, int now, ref bool result)
         {
-            if (!ReadyCounters.TryGetValue(connection, out ReadyCounter counter))
-            {
-                if (!connection.isReady)
-                    return true;
-
-                counter = new ReadyCounter();
-                ReadyCounters.Add(connection, counter);
-            }
-
             // Disconnect clears isReady before all queued data has necessarily gone away.
             if (counter.Duplicates > MaxReadyDuplicates)
             {
@@ -108,8 +137,6 @@ namespace AntiSLCrush.Patches
                 return true;
             }
 
-            int now = Environment.TickCount;
-
             if (counter.Duplicates == 0 || unchecked((uint)(now - counter.WindowStart)) >= ReadyWindowMs)
             {
                 counter.WindowStart = now;
@@ -122,7 +149,9 @@ namespace AntiSLCrush.Patches
             if (!result)
             {
                 string ip = connection.address;
+
                 OnMessageReceivedPatch.Ban(ip);
+
                 Main.Log($"[ReadyMessage] Spam from IP={ip}, connectionId={connection.connectionId}.", true);
             }
 

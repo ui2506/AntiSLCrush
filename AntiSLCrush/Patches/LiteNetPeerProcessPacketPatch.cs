@@ -14,6 +14,9 @@ namespace AntiSLCrush.Patches
     [HarmonyPatch(typeof(LiteNetPeer), nameof(LiteNetPeer.ProcessPacket))]
     internal static class LiteNetPeerProcessPacketPatch
     {
+        private const byte PacketPropertyMask = 0x1F;
+        private static readonly LogLimiter Limiter = new();
+
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
         {
             ParameterInfo[] args = original.GetParameters();
@@ -46,16 +49,31 @@ namespace AntiSLCrush.Patches
 
         private static ushort ReadLength(byte[] data, int offset, int size, LiteNetPeer peer)
         {
+            bool nested = false;
+
             // The pooled buffer can be larger than the received datagram.
             // Zero stops processing and lets LiteNetLib recycle the packet normally.
             if ((uint)size <= (uint)data.Length && offset >= 0 && size - offset >= sizeof(ushort))
             {
                 ushort length = BitConverter.ToUInt16(data, offset);
-                if (length <= size - offset - sizeof(ushort))
-                    return length;
+                offset += sizeof(ushort);
+
+                if (length <= size - offset)
+                {
+                    nested = length > 0 && (data[offset] & PacketPropertyMask) == (byte)PacketProperty.Merged;
+
+                    if (!nested)
+                        return length;
+                }
             }
 
-            OnMessageReceivedPatch.Ban(peer.Address);
+            if (!nested)
+                OnMessageReceivedPatch.Ban(peer.Address);
+
+            // This runs on the socket thread. Main.Log accesses Unity's clock.
+            if (Limiter.Allow())
+                Logger.Error($"[Merged] Rejected {(nested ? "nested" : "malformed")} packet from IP={peer.Address}, size={size}.");
+
             return 0;
         }
     }

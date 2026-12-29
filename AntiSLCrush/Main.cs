@@ -31,6 +31,7 @@ namespace AntiSLCrush
         public override void Enable()
         {
             _harmony.PatchAll();
+            NetworkReaderArrayPatch.Apply(_harmony);
 
             LabApi.Events.Handlers.ServerEvents.RoundRestarted += OnTransportDataPatch.Clear;
         }

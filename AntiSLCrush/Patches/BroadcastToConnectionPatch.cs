@@ -10,20 +10,17 @@ namespace AntiSLCrush.Patches
     [HarmonyPatch(typeof(NetworkServer), nameof(NetworkServer.BroadcastToConnection))]
     internal static class BroadcastToConnectionPatch
     {
-        private static bool Prefix(NetworkConnectionToClient connection, bool __runOriginal)
+        private static bool Prefix(NetworkConnectionToClient connection)
         {
             if (connection == null)
-            {
-                Main.Log("[BroadcastToConnectionPatch] Connection is null.");
                 return false;
-            }
 
             int removed = connection.observing.RemoveWhere(identity => identity == null);
 
             if (removed > 0)
                 Main.Log($"[BroadcastToConnectionPatch] Removed {removed} invalid network identities.");
 
-            return __runOriginal;
+            return true;
         }
     }
 }

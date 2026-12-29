@@ -3,7 +3,9 @@
 // See LICENSE.md in the repository root for full license terms.
 
 using HarmonyLib;
+using LiteNetLib;
 using Mirror;
+using Mirror.LiteNetLib4Mirror;
 using System.Collections.Generic;
 
 namespace AntiSLCrush.Patches
@@ -11,30 +13,46 @@ namespace AntiSLCrush.Patches
     [HarmonyPatch(typeof(NetworkServer), nameof(NetworkServer.OnTransportData))]
     internal static class OnTransportDataPatch
     {
-        private static readonly List<int> _kickedList = [];
+        private static readonly HashSet<int> Kicked = [];
 
-        private static bool Prefix(int connectionId)
+        private static bool Prefix(int connectionId, out NetworkConnectionToClient __state)
         {
-            if (connectionId == 0 || NetworkServer.connections.ContainsKey(connectionId))
+            __state = null;
+
+            if (connectionId == 0)
                 return true;
 
-            if (!_kickedList.Contains(connectionId))
-            {
-                Main.Log($"[OnTransportDataPath] Unknown connectionId:{connectionId}, disconnecting.");
+            if (NetworkServer.connections.TryGetValue(connectionId, out __state))
+                return !NetworkServerUnpackPatch.IsDisconnected(__state);
 
-                _kickedList.Add(connectionId);
+            // A queued transport event can outlive its peer.
+            if (LiteNetLib4MirrorServer.Peers?.TryGetValue(connectionId, out NetPeer peer) != true || !Kicked.Add(connectionId))
+                return false;
 
-                OnMessageReceivedPatch.Ban(Transport.active?.ServerGetClientAddress(connectionId));
+            Main.Log($"[OnTransportDataPatch] Unknown connectionId={connectionId}, disconnecting.");
 
-                Transport.active?.ServerDisconnect(connectionId);
-            }
+            OnMessageReceivedPatch.Ban(peer.Address);
 
+            Transport.active?.ServerDisconnect(connectionId);
             return false;
+        }
+
+        private static void Postfix(NetworkConnectionToClient __state, bool __runOriginal)
+        {
+            if (!__runOriginal || __state == null || NetworkServer.isLoadingScene || __state.unbatcher.BatchesCount == 0)
+                return;
+
+            // A handler can disconnect the client or replace the connection during the batch.
+            if (NetworkServerUnpackPatch.IsDisconnected(__state) || !NetworkServer.connections.TryGetValue(__state.connectionId, out NetworkConnectionToClient current) || current != __state)
+                return;
+
+            NetworkServerUnpackPatch.Reject(__state, "Batch");
+            __state.Disconnect();
         }
 
         internal static void Clear()
         {
-            _kickedList.Clear();
+            Kicked.Clear();
 
             OnMessageReceivedPatch.Clear();
         }
