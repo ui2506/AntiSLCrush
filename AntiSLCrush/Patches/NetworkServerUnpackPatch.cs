@@ -25,7 +25,7 @@ namespace AntiSLCrush.Patches
 
         private sealed class ConnectionState
         {
-            public readonly MessageLimiter Limiter = new();
+            public MessageLimiter Limiter;
             public int WindowStart;
             public int Duplicates;
             public bool Disconnected;
@@ -50,39 +50,48 @@ namespace AntiSLCrush.Patches
         private static bool Prefix(NetworkConnectionToClient connection, NetworkReader reader, ref bool __result, out bool __state)
         {
             __state = IsReadingClientMessage;
-            IsReadingClientMessage = connection.connectionId != 0;
 
-            if (States.TryGetValue(connection, out ConnectionState state) && state.Disconnected)
+            bool remote = connection.connectionId != 0;
+
+            IsReadingClientMessage = remote;
+
+            ConnectionState state = null;
+
+            if (remote && States.TryGetValue(connection, out state) && state.Disconnected)
             {
                 // Drain queued messages without invoking their handlers or disconnecting twice.
                 __result = true;
                 return false;
             }
 
-            if (reader.Remaining < NetworkMessages.IdSize)
+            int size = reader.Remaining;
+
+            if (size < NetworkMessages.IdSize)
                 return true;
 
             ushort id = BitConverter.ToUInt16(reader.buffer.Array, reader.buffer.Offset + reader.Position);
 
-            if (IsReadingClientMessage)
+            if (remote)
             {
                 state ??= States.GetOrCreateValue(connection);
-                string reason = state.Limiter.Check(id, reader.Remaining, Environment.TickCount);
+
+                int now = Environment.TickCount;
+
+                string reason = state.Limiter.Check(id, size, now);
 
                 if (reason != null)
                 {
-                    // A burst can be legitimate. Disconnect only this connection.
                     Main.Log($"[MessageLimiter] {reason}, connectionId={connection.connectionId}.", true);
+
                     __result = false;
                     return false;
                 }
 
                 if (id == NetworkMessageId<ReadyMessage>.Id)
-                    return HandleReady(connection, state, ref __result);
+                    return HandleReady(connection, state, now, ref __result);
             }
 
-            // Reject these required payloads before Mirror catches read errors inside the handler.
-            // Only here can we ban the sender and stop the rest of the batch.
+            // Stop the batch before Mirror catches the error inside the handler.
             if (id == NetworkMessageId<SSSClientResponse>.Id)
                 return CheckPayload<SSSClientResponse>(connection, reader, sizeof(byte) + sizeof(int), ref __result);
 
@@ -98,6 +107,7 @@ namespace AntiSLCrush.Patches
                 return true;
 
             Reject(connection, typeof(T).Name);
+
             result = false;
             return false;
         }
@@ -105,11 +115,13 @@ namespace AntiSLCrush.Patches
         internal static void Reject(NetworkConnectionToClient connection, string messageName)
         {
             string ip = connection.address;
+
             OnMessageReceivedPatch.Ban(ip);
+
             Main.Log($"[{messageName}] Rejected malformed packet from IP={ip}, connectionId={connection.connectionId}.", true);
         }
 
-        private static bool HandleReady(NetworkConnectionToClient connection, ConnectionState counter, ref bool result)
+        private static bool HandleReady(NetworkConnectionToClient connection, ConnectionState counter, int now, ref bool result)
         {
             // Disconnect clears isReady before all queued data has necessarily gone away.
             if (counter.Duplicates > MaxReadyDuplicates)
@@ -125,8 +137,6 @@ namespace AntiSLCrush.Patches
                 return true;
             }
 
-            int now = Environment.TickCount;
-
             if (counter.Duplicates == 0 || unchecked((uint)(now - counter.WindowStart)) >= ReadyWindowMs)
             {
                 counter.WindowStart = now;
@@ -139,7 +149,9 @@ namespace AntiSLCrush.Patches
             if (!result)
             {
                 string ip = connection.address;
+
                 OnMessageReceivedPatch.Ban(ip);
+
                 Main.Log($"[ReadyMessage] Spam from IP={ip}, connectionId={connection.connectionId}.", true);
             }
 

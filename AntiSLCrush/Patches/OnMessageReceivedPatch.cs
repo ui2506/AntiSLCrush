@@ -21,6 +21,10 @@ namespace AntiSLCrush.Patches
         private static readonly ConcurrentDictionary<IPAddress, double> BannedIps = [];
         private static readonly Stopwatch Clock = Stopwatch.StartNew();
 
+        // Both NetPacket and PoolRecycle are internal in the game's assembly.
+        internal delegate void PacketRecycler(LiteNetManager manager, NetPacket packet);
+        internal static readonly PacketRecycler Recycle = AccessTools.MethodDelegate<PacketRecycler>(AccessTools.Method(typeof(LiteNetManager), nameof(LiteNetManager.PoolRecycle)));
+
         internal static void Ban(string ip)
         {
             if (IPAddress.TryParse(ip, out IPAddress address))
@@ -35,16 +39,14 @@ namespace AntiSLCrush.Patches
 
         private static bool Prefix(LiteNetManager __instance, NetPacket packet, IPEndPoint remoteEndPoint, IDictionary ____challenges)
         {
-            if (packet == null || remoteEndPoint?.Address == null)
+            if (packet == null || remoteEndPoint?.Address is not IPAddress ip)
                 return false;
-
-            IPAddress ip = remoteEndPoint.Address;
 
             if (BannedIps.TryGetValue(ip, out double until))
             {
                 if (until > Clock.Elapsed.TotalSeconds)
                 {
-                    __instance.PoolRecycle(packet);
+                    Recycle(__instance, packet);
                     return false;
                 }
 

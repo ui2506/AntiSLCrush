@@ -1,6 +1,6 @@
 // Copyright (c) 2026 ui_2506.
 // Licensed under the ui_2506 Non-Commercial License.
-// Adapted from ClodeAntiSLCrush 05fa4c1.
+// Special thanks to rysik5318 for helping with the search and creation.
 
 using HarmonyLib;
 using Mirror;
@@ -11,10 +11,11 @@ namespace AntiSLCrush.Patches
     [HarmonyPatch(typeof(NetworkReaderExtensions))]
     internal static class InvalidNumberPatches
     {
-        private static void Fix(ref float value)
+        // NaN also fails the finite range check.
+        private static void ResetInvalid(ref float value)
         {
-            if (float.IsNaN(value) || float.IsInfinity(value))
-                value = 0;
+            if (value is not (>= float.MinValue and <= float.MaxValue))
+                value = 0f;
         }
 
         [HarmonyPostfix]
@@ -22,15 +23,15 @@ namespace AntiSLCrush.Patches
         private static void ReadFloat(ref float __result)
         {
             if (NetworkServerUnpackPatch.IsReadingClientMessage)
-                Fix(ref __result);
+                ResetInvalid(ref __result);
         }
 
         [HarmonyPostfix]
         [HarmonyPatch(nameof(NetworkReaderExtensions.ReadDouble))]
         private static void ReadDouble(ref double __result)
         {
-            if (NetworkServerUnpackPatch.IsReadingClientMessage && (double.IsNaN(__result) || double.IsInfinity(__result)))
-                __result = 0;
+            if (NetworkServerUnpackPatch.IsReadingClientMessage && __result is not (>= double.MinValue and <= double.MaxValue))
+                __result = 0d;
         }
 
         [HarmonyPostfix]
@@ -40,8 +41,8 @@ namespace AntiSLCrush.Patches
             if (!NetworkServerUnpackPatch.IsReadingClientMessage)
                 return;
 
-            Fix(ref __result.x);
-            Fix(ref __result.y);
+            ResetInvalid(ref __result.x);
+            ResetInvalid(ref __result.y);
         }
 
         [HarmonyPostfix]
@@ -51,9 +52,9 @@ namespace AntiSLCrush.Patches
             if (!NetworkServerUnpackPatch.IsReadingClientMessage)
                 return;
 
-            Fix(ref __result.x);
-            Fix(ref __result.y);
-            Fix(ref __result.z);
+            ResetInvalid(ref __result.x);
+            ResetInvalid(ref __result.y);
+            ResetInvalid(ref __result.z);
         }
 
         [HarmonyPostfix]
@@ -63,10 +64,10 @@ namespace AntiSLCrush.Patches
             if (!NetworkServerUnpackPatch.IsReadingClientMessage)
                 return;
 
-            Fix(ref __result.x);
-            Fix(ref __result.y);
-            Fix(ref __result.z);
-            Fix(ref __result.w);
+            ResetInvalid(ref __result.x);
+            ResetInvalid(ref __result.y);
+            ResetInvalid(ref __result.z);
+            ResetInvalid(ref __result.w);
         }
 
         [HarmonyPostfix]
@@ -76,9 +77,9 @@ namespace AntiSLCrush.Patches
             if (!NetworkServerUnpackPatch.IsReadingClientMessage)
                 return;
 
-            float length = Quaternion.Dot(__result, __result);
+            float sqrMagnitude = Quaternion.Dot(__result, __result);
 
-            if (float.IsNaN(length) || float.IsInfinity(length) || length < 0.0001f)
+            if (sqrMagnitude is not (>= 0.0001f and <= float.MaxValue))
                 __result = Quaternion.identity;
         }
     }

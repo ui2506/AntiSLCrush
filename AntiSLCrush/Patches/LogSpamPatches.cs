@@ -1,6 +1,6 @@
 // Copyright (c) 2026 ui_2506.
 // Licensed under the ui_2506 Non-Commercial License.
-// Adapted from ClodeAntiSLCrush 05fa4c1.
+// Special thanks to rysik5318 for helping with the search and creation.
 
 using HarmonyLib;
 using LiteNetLib;
@@ -16,6 +16,7 @@ namespace AntiSLCrush.Patches
     internal static class CommandLogPatch
     {
         private static readonly LogLimiter Limiter = new();
+        private static bool CanLog => !NetworkServerUnpackPatch.IsReadingClientMessage || Limiter.Allow();
 
         private static IEnumerable<MethodBase> TargetMethods()
         {
@@ -33,13 +34,13 @@ namespace AntiSLCrush.Patches
 
         private static void LogWarning(object message)
         {
-            if (!NetworkServerUnpackPatch.IsReadingClientMessage || Limiter.Allow())
+            if (CanLog)
                 Debug.LogWarning(message);
         }
 
         private static void LogError(object message)
         {
-            if (!NetworkServerUnpackPatch.IsReadingClientMessage || Limiter.Allow())
+            if (CanLog)
                 Debug.LogError(message);
         }
     }

@@ -10,16 +10,16 @@ namespace AntiSLCrush.Patches
     [HarmonyPatch(typeof(NetPeer), nameof(NetPeer.ProcessChanneled))]
     internal static class NetPeerProcessChanneledPatch
     {
-        private static bool Prefix(NetPeer __instance, NetPacket packet)
+        private static bool Prefix(NetPeer __instance, NetPacket packet, System.Array ____channels)
         {
             if (packet == null || __instance.NetManager == null)
                 return false;
 
-            if (__instance._channels != null)
+            if (____channels != null)
                 return true;
 
             // Match LiteNetLib's discard path when the peer has no channel table.
-            __instance.NetManager.PoolRecycle(packet);
+            OnMessageReceivedPatch.Recycle(__instance.NetManager, packet);
             return false;
         }
     }

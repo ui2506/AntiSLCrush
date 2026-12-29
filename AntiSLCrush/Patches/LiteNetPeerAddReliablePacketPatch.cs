@@ -20,13 +20,14 @@ namespace AntiSLCrush.Patches
                 return true;
 
             // At capacity, existing messages must still be able to finish.
-            if (p.FragmentsTotal <= MaxFragments &&
-                (____holdedFragments.Count < MaxIncompleteMessages || ____holdedFragments.Contains(p.FragmentId)))
+            if (p.FragmentsTotal <= MaxFragments && (____holdedFragments.Count < MaxIncompleteMessages || ____holdedFragments.Contains(p.FragmentId)))
                 return true;
 
             // Only close this peer. Other players may share its IP address.
-            __instance.NetManager.PoolRecycle(p);
+            OnMessageReceivedPatch.Recycle(__instance.NetManager, p);
+
             __instance.NetManager.DisconnectPeerForce(__instance);
+
             return false;
         }
     }
